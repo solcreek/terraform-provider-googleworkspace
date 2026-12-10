@@ -255,4 +255,5 @@ func (r *policyResource) ImportState(ctx context.Context, req resource.ImportSta
 		return
 	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importProtected(ctx, resp)
 }

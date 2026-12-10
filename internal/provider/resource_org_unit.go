@@ -190,4 +190,5 @@ func (r *orgUnitResource) ImportState(ctx context.Context, req resource.ImportSt
 		return
 	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importProtected(ctx, resp)
 }

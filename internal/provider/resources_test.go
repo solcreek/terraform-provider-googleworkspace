@@ -352,6 +352,56 @@ resource "googleworkspace_policy" "payments" {
 	}
 }
 
+// Adopting objects that match the configuration must not show up as a change.
+func TestImportChangesNothing(t *testing.T) {
+	f := newFakeGoogle(t)
+	f.orgUnits["id:0eng"] = object{"orgUnitId": "id:0eng", "orgUnitPath": "/Engineering", "name": "Engineering",
+		"description": "", "parentOrgUnitId": fakeRootOU, "parentOrgUnitPath": "/"}
+	f.groups["0team"] = object{"id": "0team", "email": "team@example.com", "name": "Team", "description": ""}
+	f.policies["policies/manual"] = object{
+		"name": "policies/manual", "customer": "customers/" + fakeCustomer, "type": "ADMIN", "policyQuery": object{"orgUnit": "orgUnits/00root"},
+		"setting": object{"type": "settings/calendar.appointment_schedules", "value": object{"enablePayments": false}},
+	}
+	config := func(extra string) string {
+		return fmt.Sprintf(`
+import {
+  to = googleworkspace_org_unit.x
+  id = "id:0eng"
+}
+import {
+  to = googleworkspace_group.x
+  id = "team@example.com"
+}
+import {
+  to = googleworkspace_policy.x
+  id = "policies/manual"
+}
+resource "googleworkspace_org_unit" "x" {
+  name = "Engineering"
+  %[1]s
+}
+resource "googleworkspace_group" "x" {
+  email = "team@example.com"
+  name  = "Team"
+  %[1]s
+}
+resource "googleworkspace_policy" "x" {
+  org_unit_id  = "id:00root"
+  setting_type = "settings/calendar.appointment_schedules"
+  value        = jsonencode({ enablePayments = false })
+  %[1]s
+}`, extra)
+	}
+	f.run(t,
+		resource.TestStep{Config: config(""), ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+			plancheck.ExpectResourceAction("googleworkspace_org_unit.x", plancheck.ResourceActionNoop),
+			plancheck.ExpectResourceAction("googleworkspace_group.x", plancheck.ResourceActionNoop),
+			plancheck.ExpectResourceAction("googleworkspace_policy.x", plancheck.ResourceActionNoop),
+		}}},
+		resource.TestStep{Config: config("deletion_protection = false")}, // so that the test can clean up
+	)
+}
+
 func TestGroupAsMember(t *testing.T) {
 	f := newFakeGoogle(t)
 	config := func(role string) string {

@@ -171,4 +171,5 @@ func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStat
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), g.Id)...)
+	importProtected(ctx, resp)
 }

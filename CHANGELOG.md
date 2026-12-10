@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
+### Fixed
+
+- Importing an organizational unit, a group or a policy no longer plans a change
+  of `deletion_protection` from null to `true`.
+
 ## [0.1.0] - 2026-12-11
 
 First release. Organizational units, groups, group settings, group members and

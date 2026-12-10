@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -94,10 +95,16 @@ func deletionProtectionAttribute(consequence string) schema.BoolAttribute {
 	}
 }
 
+// importProtected gives an imported object the default protection. Left null, it
+// would show every import as a change as well.
+func importProtected(ctx context.Context, resp *resource.ImportStateResponse) {
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("deletion_protection"), true)...)
+}
+
 // deletionProtected adds an error and returns true when the object may not be
 // deleted.
 func deletionProtected(protection types.Bool, what string, diags *diag.Diagnostics) bool {
-	// Null after an import, before any apply: stay on the safe side.
+	// Null in a state imported by v0.1.0: stay on the safe side.
 	if protection.IsNull() || protection.ValueBool() {
 		diags.AddError("Deletion protection is enabled",
 			fmt.Sprintf("%s has `deletion_protection = true`, so it is not deleted. Set `deletion_protection = false`, "+
