@@ -1,0 +1,70 @@
+---
+page_title: "Provider: Google Workspace"
+description: |-
+  Manage Google Workspace: organizational units, groups, administrator roles and Cloud Identity policies.
+---
+
+# Google Workspace Provider
+
+An unofficial, community-maintained provider for Google Workspace and Cloud Identity. It manages
+organizational units, groups and their settings and members, administrator role assignments, and the
+policies of the Cloud Identity Policy API. It supports both OpenTofu and Terraform.
+
+Use the full `registry.opentofu.org/solcreek/googleworkspace` source address with either CLI.
+
+~> This provider has not been run against a live Google Workspace account yet. Start with `read_only = true`
+or a test account.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Authentication
+
+| Mode | Arguments |
+| --- | --- |
+| Keyless impersonation (recommended) | `impersonate_service_account` and `subject` |
+| Service account key | `credentials_file` and `subject` |
+| User credentials | none: Application Default Credentials that carry the scopes below, and `quota_project` |
+| Access token | `access_token`, used as it is until it expires |
+
+To set up keyless impersonation:
+
+1. In a Google Cloud project, enable the APIs you use: Admin SDK (`admin.googleapis.com`), Groups
+   Settings (`groupssettings.googleapis.com`), Cloud Identity (`cloudidentity.googleapis.com`), and IAM
+   Service Account Credentials (`iamcredentials.googleapis.com`).
+2. Create a service account, and grant `roles/iam.serviceAccountTokenCreator` on it to whoever runs
+   OpenTofu or Terraform.
+3. In the Admin console, under Security > Access and data control > API controls > Domain-wide delegation,
+   add the client ID of the service account with the scopes you need.
+4. Set `subject` to an administrator whose role covers what you manage. The Policy API requires a super
+   administrator.
+
+Each API gets a token of its own with a single scope, so only the scopes of what you use have to be
+authorized:
+
+| Used for | Scope | With `read_only = true` |
+| --- | --- | --- |
+| `org_unit` | `https://www.googleapis.com/auth/admin.directory.orgunit` | `https://www.googleapis.com/auth/admin.directory.orgunit.readonly` |
+| `group`, `group_member` | `https://www.googleapis.com/auth/admin.directory.group` | `https://www.googleapis.com/auth/admin.directory.group.readonly` |
+| `group_settings` | `https://www.googleapis.com/auth/apps.groups.settings` | the same: the API has no read-only scope |
+| `role_assignment`, `roles` | `https://www.googleapis.com/auth/admin.directory.rolemanagement` | `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` |
+| `user` | `https://www.googleapis.com/auth/admin.directory.user.readonly` | the same |
+| `policy`, `policies` | `https://www.googleapis.com/auth/cloud-identity.policies` | `https://www.googleapis.com/auth/cloud-identity.policies.readonly` |
+
+Whoever can impersonate the service account can act as any user of the account within the authorized
+scopes, not just as `subject`. Guard it like a super administrator.
+
+## Lifecycle behavior
+
+- Organizational units, groups and policies default to `deletion_protection = true`. Apply `false` before
+  destroying them.
+- Existing objects are adopted with `import`, never by matching a name.
+- `googleworkspace_group_settings` manages only the settings the configuration sets. Destroying it changes
+  nothing in Google Workspace.
+- `googleworkspace_group_member` manages one member. Members that are not in the configuration stay.
+- `googleworkspace_policy` compares only the fields given in `value`, so those Google adds are not drift.
+- After a write, the provider waits until Google's eventually consistent APIs return the change.
+- The Policy API allows one request per second for the whole account. The provider paces itself.
+
+{{ .SchemaMarkdown | trimspace }}
