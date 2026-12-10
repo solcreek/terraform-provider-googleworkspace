@@ -22,9 +22,10 @@ HashiCorp's provider of the same name was archived on 2025-06-30.
 > affiliated with, endorsed by, or supported by Google or HashiCorp.
 
 > [!WARNING]
-> **Unreleased, and not yet run against a live account.** Its tests run against
-> an in-memory version of the APIs, written from Google's documentation. Start
-> with `read_only = true` or a test account.
+> **Unreleased.** Only `googleworkspace_policies` has run against a live account,
+> read-only, on 2026-12-10. Everything else, every write included, is tested only
+> against an in-memory version of the APIs, written from Google's documentation.
+> Start with `read_only = true` or a test account.
 
 ## Usage
 

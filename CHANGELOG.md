@@ -7,7 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Not yet run against a live Google Workspace account.
+Only `googleworkspace_policies` has run against a live Google Workspace account,
+with keyless impersonation and `read_only`, on 2026-12-10. No write has.
 
 ### Added
 

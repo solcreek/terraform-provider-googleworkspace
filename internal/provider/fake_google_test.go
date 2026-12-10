@@ -22,8 +22,8 @@ const (
 )
 
 // fakeGoogle is an in-memory version of the Google APIs the provider calls. It
-// follows Google's reference documentation as read on 2026-12-10. Nothing in it
-// has been compared with the live APIs yet: where a comment says "assumed",
+// follows Google's reference documentation as read on 2026-12-10. Only reading
+// policies has been compared with the live API: where a comment says "assumed",
 // the documentation is silent.
 type fakeGoogle struct {
 	*httptest.Server
@@ -390,7 +390,7 @@ func (f *fakeGoogle) servePolicies(r *http.Request, name string, body object) (o
 		}
 		name = f.id("policies/ak")
 		body["name"], body["type"] = name, "ADMIN"
-		body["setting"].(object)["value"].(object)["createTime"] = "2026-12-10T00:00:00Z" // assumed: server fields sit next to ours
+		body["setting"].(object)["value"].(object)["createTime"] = "2026-12-10T00:00:00Z" // observed on rules, 2026-12-10: server fields sit next to ours
 		f.policies[name] = body
 		return done(body)
 	}

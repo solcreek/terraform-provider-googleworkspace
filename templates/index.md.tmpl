@@ -12,8 +12,8 @@ policies of the Cloud Identity Policy API. It supports both OpenTofu and Terrafo
 
 Use the full `registry.opentofu.org/solcreek/googleworkspace` source address with either CLI.
 
-~> This provider has not been run against a live Google Workspace account yet. Start with `read_only = true`
-or a test account.
+~> Only the `googleworkspace_policies` data source has run against a live Google Workspace account (2026-12-10).
+No write has. Start with `read_only = true` or a test account.
 
 ## Example Usage
 
