@@ -7,19 +7,74 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 
 	"google.golang.org/api/cloudidentity/v1"
 )
 
-// GetPolicy reads a policy by its resource name, `policies/...`.
-func (c *Client) GetPolicy(ctx context.Context, name string) (*cloudidentity.Policy, error) {
-	return do(ctx, c, read, func() (*cloudidentity.Policy, error) {
+// GetPolicy reads a policy by its resource name, `policies/...`. Its setting
+// type, when known, tells a deleted policy from one that may not be read: see
+// missingPolicy.
+func (c *Client) GetPolicy(ctx context.Context, name, settingType string) (*cloudidentity.Policy, error) {
+	p, err := do(ctx, c, read, func() (*cloudidentity.Policy, error) {
 		if err := c.policyPace.wait(ctx); err != nil {
 			return nil, err
 		}
 		return c.policies.Policies.Get(name).Context(ctx).Do()
 	})
+	if err != nil {
+		return nil, c.missingPolicy(ctx, name, settingType, err)
+	}
+	return p, nil
+}
+
+// missingPolicy turns the error for a policy that does not exist into a 404.
+// Google answers 403, "Permission denied on policy (or it might not exist)"
+// (observed 2026-12-10). Being able to list the policies of its type, without
+// finding it among them, settles which of the two it is.
+func (c *Client) missingPolicy(ctx context.Context, name, settingType string, err error) error {
+	if !hasCode(err, http.StatusForbidden) || settingType == "" {
+		return err
+	}
+	policies, listErr := c.policiesOfType(ctx, settingType)
+	if listErr != nil {
+		return err
+	}
+	for _, p := range policies {
+		if p.Name == name {
+			return err
+		}
+	}
+	return &APIError{Code: http.StatusNotFound, Message: name + " does not exist"}
+}
+
+func (c *Client) policiesOfType(ctx context.Context, settingType string) ([]*cloudidentity.Policy, error) {
+	// The dots in the type match any character, hence the comparison below.
+	policies, err := c.ListPolicies(ctx, fmt.Sprintf("setting.type.matches('^%s$')", settingType))
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(policies, func(p *cloudidentity.Policy) bool {
+		return p.Setting == nil || p.Setting.Type != settingType
+	}), nil
+}
+
+// FindPolicy returns the administrator's policy for the same setting and target
+// as p, or nil. There can be only one, except for rules and detectors.
+func (c *Client) FindPolicy(ctx context.Context, p *cloudidentity.Policy) (*cloudidentity.Policy, error) {
+	policies, err := c.policiesOfType(ctx, p.Setting.Type)
+	if err != nil {
+		return nil, err
+	}
+	for _, other := range policies {
+		if q := other.PolicyQuery; other.Type == "ADMIN" && q != nil &&
+			q.OrgUnit == p.PolicyQuery.OrgUnit && q.Group == p.PolicyQuery.Group {
+			return other, nil
+		}
+	}
+	return nil, nil
 }
 
 // ListPolicies lists the policies that match a CEL filter. An empty filter
@@ -82,7 +137,9 @@ func (c *Client) policyCustomer(ctx context.Context) (string, error) {
 	return c.customerID, nil
 }
 
-// CreatePolicy creates a policy and returns its resource name.
+// CreatePolicy creates a policy and returns its resource name. For a setting
+// that already has a policy on the same target, Google overwrites that one and
+// returns its name (observed 2026-12-10): call FindPolicy first.
 func (c *Client) CreatePolicy(ctx context.Context, p *cloudidentity.Policy) (string, error) {
 	if c.readOnly {
 		return "", ErrReadOnly
@@ -118,7 +175,8 @@ func (c *Client) CreatePolicy(ctx context.Context, p *cloudidentity.Policy) (str
 	return created.Name, nil
 }
 
-// UpdatePolicy replaces the setting of a policy.
+// UpdatePolicy replaces the whole value of a policy: fields left out of it are
+// gone afterwards (observed 2026-12-10).
 func (c *Client) UpdatePolicy(ctx context.Context, name string, p *cloudidentity.Policy) error {
 	op, err := do(ctx, c, idempotent, func() (*cloudidentity.Operation, error) {
 		if err := c.policyPace.wait(ctx); err != nil {
@@ -133,18 +191,15 @@ func (c *Client) UpdatePolicy(ctx context.Context, name string, p *cloudidentity
 }
 
 // DeletePolicy deletes a policy.
-func (c *Client) DeletePolicy(ctx context.Context, name string) error {
+func (c *Client) DeletePolicy(ctx context.Context, name, settingType string) error {
 	op, err := do(ctx, c, idempotent, func() (*cloudidentity.Operation, error) {
 		if err := c.policyPace.wait(ctx); err != nil {
 			return nil, err
 		}
 		return c.policies.Policies.Delete(name).Context(ctx).Do()
 	})
-	if IsNotFound(err) {
-		return nil
-	}
 	if err != nil {
-		return err
+		return ignoreNotFound(none{}, c.missingPolicy(ctx, name, settingType, err))
 	}
 	return operationError(op)
 }

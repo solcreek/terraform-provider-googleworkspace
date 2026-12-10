@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -104,33 +103,6 @@ func isZero(v any) bool {
 		return true
 	}
 	return false
-}
-
-// leftovers lists the fields that the configuration dropped, but that Google
-// still holds unchanged: whether a patch merges or replaces is not documented.
-func leftovers(before, after, remote map[string]any, prefix string) []string {
-	var out []string
-	for k, old := range before {
-		now, kept := remote[k]
-		if !kept {
-			continue
-		}
-		next, managed := after[k]
-		if !managed {
-			if !isZero(old) && encode(project(old, now)) == encode(old) {
-				out = append(out, prefix+k)
-			}
-			continue
-		}
-		oldMap, ok1 := old.(map[string]any)
-		nextMap, ok2 := next.(map[string]any)
-		nowMap, ok3 := now.(map[string]any)
-		if ok1 && ok2 && ok3 {
-			out = append(out, leftovers(oldMap, nextMap, nowMap, prefix+k+".")...)
-		}
-	}
-	slices.Sort(out)
-	return out
 }
 
 type jsonObjectValidator struct{}

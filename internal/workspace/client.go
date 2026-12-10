@@ -184,6 +184,9 @@ func IsNotFound(err error) bool { return hasCode(err, http.StatusNotFound) }
 // IsConflict reports whether Google answered that the object already exists.
 func IsConflict(err error) bool { return hasCode(err, http.StatusConflict) }
 
+// IsInvalid reports whether Google refused the request as invalid.
+func IsInvalid(err error) bool { return hasCode(err, http.StatusBadRequest) }
+
 func hasCode(err error, code int) bool {
 	var e *APIError
 	return errors.As(err, &e) && e.Code == code

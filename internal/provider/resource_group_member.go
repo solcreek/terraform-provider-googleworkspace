@@ -58,7 +58,7 @@ func (r *groupMemberResource) Schema(_ context.Context, _ resource.SchemaRequest
 				PlanModifiers:       replace,
 			},
 			"role": schema.StringAttribute{
-				MarkdownDescription: "`MEMBER` (the default), `MANAGER` or `OWNER`.",
+				MarkdownDescription: "`MEMBER` (the default), `MANAGER` or `OWNER`. A group can only be a `MEMBER` of another.",
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString("MEMBER"),
@@ -88,6 +88,15 @@ func (r *groupMemberResource) settle(ctx context.Context, group string, want *di
 	})
 }
 
+// explainRole adds what Google leaves out: it refuses a group as a manager or
+// owner with "Invalid Input: memberKey" (observed 2026-12-10).
+func explainRole(err error, role types.String) string {
+	if workspace.IsInvalid(err) && role.ValueString() != "MEMBER" {
+		return err.Error() + "\n\nIf this member is itself a group, its role can only be `MEMBER`."
+	}
+	return err.Error()
+}
+
 func (r *groupMemberResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m groupMemberModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
@@ -102,7 +111,7 @@ func (r *groupMemberResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Cannot add the member to the group", err.Error())
+		resp.Diagnostics.AddError("Cannot add the member to the group", explainRole(err, m.Role))
 		return
 	}
 	m.read(v)
@@ -144,7 +153,7 @@ func (r *groupMemberResource) Update(ctx context.Context, req resource.UpdateReq
 	group := m.GroupID.ValueString()
 	v, err := r.client.UpdateMember(ctx, group, m.MemberID.ValueString(), &directory.Member{Role: m.Role.ValueString()})
 	if err != nil {
-		resp.Diagnostics.AddError("Cannot change the role of the group member", err.Error())
+		resp.Diagnostics.AddError("Cannot change the role of the group member", explainRole(err, m.Role))
 		return
 	}
 	m.Role = types.StringValue(v.Role)

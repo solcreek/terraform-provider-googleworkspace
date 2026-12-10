@@ -306,6 +306,78 @@ func TestPolicy(t *testing.T) {
 	)
 }
 
+func TestPolicyDeletedByHand(t *testing.T) {
+	f := newFakeGoogle(t)
+	config := policyConfig(`{ displayName = "Code names", wordList = { words = ["falcon"] } }`)
+	remove := func() {
+		f.mutate(func() {
+			for n, p := range f.policies {
+				if p["type"] == "ADMIN" {
+					delete(f.policies, n)
+				}
+			}
+		})
+	}
+	f.run(t,
+		resource.TestStep{Config: config},
+		resource.TestStep{PreConfig: remove, Config: config,
+			ConfigPlanChecks: expect("googleworkspace_policy.words", plancheck.ResourceActionCreate)},
+	)
+}
+
+func TestPolicyIsNotOverwritten(t *testing.T) {
+	f := newFakeGoogle(t)
+	f.policies["policies/manual"] = object{
+		"name": "policies/manual", "customer": "customers/" + fakeCustomer, "type": "ADMIN", "policyQuery": object{"orgUnit": "orgUnits/00root"},
+		"setting": object{"type": "settings/calendar.appointment_schedules", "value": object{"enablePayments": false}},
+	}
+	config := func(orgUnit string) string {
+		return fmt.Sprintf(`
+resource "googleworkspace_policy" "payments" {
+  org_unit_id         = %q
+  setting_type        = "settings/calendar.appointment_schedules"
+  value               = jsonencode({ enablePayments = true })
+  deletion_protection = false
+}`, orgUnit)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		Steps: []resource.TestStep{
+			{Config: header + config("id:00root"), ExpectError: regexp.MustCompile(`tofu import googleworkspace_policy.NAME\s+policies/manual`)},
+			{Config: header + config("id:0other")}, // another target is free
+		},
+	})
+	if v := encode(f.policies["policies/manual"]["setting"]); !strings.Contains(v, `"enablePayments":false`) {
+		t.Errorf("the existing policy was changed: %s", v)
+	}
+}
+
+func TestGroupAsMember(t *testing.T) {
+	f := newFakeGoogle(t)
+	config := func(role string) string {
+		return fmt.Sprintf(`
+resource "googleworkspace_group" "outer" {
+  email               = "outer@example.com"
+  name                = "outer"
+  deletion_protection = false
+}
+resource "googleworkspace_group" "inner" {
+  email               = "inner@example.com"
+  name                = "inner"
+  deletion_protection = false
+}
+resource "googleworkspace_group_member" "m" {
+  group_id = googleworkspace_group.outer.id
+  email    = googleworkspace_group.inner.email
+  role     = %q
+}`, role)
+	}
+	f.run(t,
+		resource.TestStep{Config: config("OWNER"), ExpectError: regexp.MustCompile(`its role can only be\s+.MEMBER.`)},
+		resource.TestStep{Config: config("MEMBER"), Check: resource.TestCheckResourceAttr("googleworkspace_group_member.m", "type", "GROUP")},
+	)
+}
+
 // JSON that is not in jsonencode's form must not show up as a difference in
 // the plan that the test framework makes after the step.
 func TestPolicyKeepsFormatting(t *testing.T) {

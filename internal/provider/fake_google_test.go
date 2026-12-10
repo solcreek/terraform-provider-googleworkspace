@@ -22,9 +22,9 @@ const (
 )
 
 // fakeGoogle is an in-memory version of the Google APIs the provider calls. It
-// follows Google's reference documentation as read on 2026-12-10. Only reading
-// policies has been compared with the live API: where a comment says "assumed",
-// the documentation is silent.
+// follows Google's reference documentation as read on 2026-12-10. A comment
+// says where its behavior was observed on the live API instead, or is assumed
+// because the documentation is silent.
 type fakeGoogle struct {
 	*httptest.Server
 	t *testing.T
@@ -291,14 +291,21 @@ func (f *fakeGoogle) serveMembers(r *http.Request, group, key string, body objec
 		}
 	}
 	if r.Method == http.MethodPost {
+		kind := "USER"
 		if m != nil {
 			return nil, &fakeError{409, "duplicate", "Member already exists."}
+		}
+		if f.findGroup(body["email"].(string)) != nil {
+			if body["role"] != "MEMBER" { // observed 2026-12-10
+				return nil, &fakeError{400, "invalid", "Invalid Input: memberKey"}
+			}
+			kind = "GROUP"
 		}
 		if body["email"] == "alias@example.com" { // assumed: an alias is answered with the primary address
 			body["email"] = "ada@example.com"
 		}
 		id := f.id("10000")
-		body["id"], body["type"] = id, "USER"
+		body["id"], body["type"] = id, kind
 		members[id] = body
 		return body, nil
 	}
@@ -389,6 +396,16 @@ func (f *fakeGoogle) servePolicies(r *http.Request, name string, body object) (o
 			return nil, &fakeError{400, "invalid", "invalid org unit"}
 		}
 		name = f.id("policies/ak")
+		// Observed 2026-12-10: a second policy for the same setting and target
+		// overwrites the first, and gets its name.
+		for n, other := range f.policies {
+			a, b := other["policyQuery"].(object), body["policyQuery"].(object)
+			t := body["setting"].(object)["type"]
+			if other["type"] == "ADMIN" && other["setting"].(object)["type"] == t && !repeatable(t.(string)) &&
+				a["orgUnit"] == b["orgUnit"] && a["group"] == b["group"] {
+				name = n
+			}
+		}
 		body["name"], body["type"] = name, "ADMIN"
 		body["setting"].(object)["value"].(object)["createTime"] = "2026-12-10T00:00:00Z" // observed on rules, 2026-12-10: server fields sit next to ours
 		f.policies[name] = body
@@ -396,7 +413,8 @@ func (f *fakeGoogle) servePolicies(r *http.Request, name string, body object) (o
 	}
 	p := f.policies[name]
 	if p == nil {
-		return nil, notFound(name)
+		// Observed 2026-12-10: not a 404.
+		return nil, &fakeError{403, "", "Error(7001): Permission denied on policy (or it might not exist)."}
 	}
 	switch r.Method {
 	case http.MethodPatch:

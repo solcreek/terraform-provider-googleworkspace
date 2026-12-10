@@ -2,10 +2,7 @@
 
 package provider
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
 func mustDecode(t *testing.T, s string) map[string]any {
 	t.Helper()
@@ -33,15 +30,5 @@ func TestProject(t *testing.T) {
 				t.Errorf("got %s, want %s", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestLeftovers(t *testing.T) {
-	got := leftovers(
-		mustDecode(t, `{"a":1,"b":2,"c":{"d":1,"e":1},"f":"","g":3}`),
-		mustDecode(t, `{"a":1,"c":{"d":1}}`),
-		mustDecode(t, `{"a":1,"b":2,"c":{"d":1,"e":1},"f":"","g":4}`), "")
-	if want := []string{"b", "c.e"}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
 	}
 }

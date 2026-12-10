@@ -50,7 +50,9 @@ func (r *policyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 		MarkdownDescription: "A policy of the [Cloud Identity Policy API](https://docs.cloud.google.com/identity/docs/concepts/overview-policies): " +
 			"one setting applied to an organizational unit or a group.\n\n" +
 			"~> Google documents writes only for data protection rules and detectors (`settings/rule.*` and `settings/detector.*`), " +
-			"although its list of settings marks others as writable. The provider warns about other types and leaves the answer to Google.\n\n" +
+			"although its list of settings marks others as writable, and some of those do work. The provider warns about other types " +
+			"and leaves the answer to Google. Rules and detectors need an edition with data loss prevention; without it Google answers " +
+			"`Permission denied`.\n\n" +
 			"The API allows one request per second for the whole account, so a plan takes about a second per policy.",
 		Attributes: map[string]schema.Attribute{
 			"id": idAttribute("Resource name of the policy, `policies/...`."),
@@ -75,7 +77,8 @@ func (r *policyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"value": schema.StringAttribute{
 				MarkdownDescription: "Value of the setting as a JSON object; use `jsonencode`. The fields depend on the type: see " +
 					"[the supported settings](https://docs.cloud.google.com/identity/docs/concepts/supported-policy-api-settings). " +
-					"Only the fields given here are compared with Google's answer, so the ones it adds are not reported as drift.",
+					"Only the fields given here are compared with Google's answer, so the ones it adds are not reported as drift. " +
+					"A change replaces the whole value: give every field you care about, above all after an import.",
 				Required:   true,
 				Validators: []validator.String{jsonObjectValidator{}},
 			},
@@ -84,12 +87,17 @@ func (r *policyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	}
 }
 
+// repeatable reports whether a target can have several policies of a type.
+func repeatable(settingType string) bool {
+	return strings.HasPrefix(settingType, "settings/rule.") || strings.HasPrefix(settingType, "settings/detector.")
+}
+
 // ValidateConfig warns about types that Google does not document as writable.
 func (r *policyResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var t types.String
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("setting_type"), &t)...)
 	v := t.ValueString()
-	if v == "" || strings.HasPrefix(v, "settings/rule.") || strings.HasPrefix(v, "settings/detector.") {
+	if v == "" || repeatable(v) {
 		return
 	}
 	resp.Diagnostics.AddAttributeWarning(path.Root("setting_type"), "Writing this setting is not documented",
@@ -135,7 +143,7 @@ func managedValue(managed types.String, remote googleapi.RawMessage) (types.Stri
 // settle waits until Google returns the value that was written.
 func (r *policyResource) settle(ctx context.Context, m *policyModel) error {
 	return r.client.Settle(ctx, 1, func() (bool, error) {
-		p, err := r.client.GetPolicy(ctx, m.ID.ValueString())
+		p, err := r.client.GetPolicy(ctx, m.ID.ValueString(), m.SettingType.ValueString())
 		if err != nil || p.Setting == nil {
 			return false, err
 		}
@@ -149,6 +157,19 @@ func (r *policyResource) Create(ctx context.Context, req resource.CreateRequest,
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if !repeatable(m.SettingType.ValueString()) {
+		// Google would overwrite the existing policy without a word.
+		existing, err := r.client.FindPolicy(ctx, m.policy())
+		if err != nil {
+			resp.Diagnostics.AddError("Cannot check for an existing policy", err.Error())
+			return
+		}
+		if existing != nil {
+			alreadyExists(&resp.Diagnostics, fmt.Sprintf("A policy for %s on this target", m.SettingType.ValueString()),
+				"googleworkspace_policy.NAME", existing.Name)
+			return
+		}
 	}
 	name, err := r.client.CreatePolicy(ctx, m.policy())
 	if err != nil {
@@ -166,7 +187,7 @@ func (r *policyResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	p, err := r.client.GetPolicy(ctx, m.ID.ValueString())
+	p, err := r.client.GetPolicy(ctx, m.ID.ValueString(), m.SettingType.ValueString())
 	if workspace.IsNotFound(err) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -213,29 +234,8 @@ func (r *policyResource) Update(ctx context.Context, req resource.UpdateRequest,
 			return
 		}
 		settled(r.settle(ctx, &plan), plan.ID.ValueString(), &resp.Diagnostics)
-		r.warnLeftovers(ctx, &state, &plan, resp)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-// warnLeftovers points out fields that were removed from the configuration but
-// not from the policy.
-func (r *policyResource) warnLeftovers(ctx context.Context, state, plan *policyModel, resp *resource.UpdateResponse) {
-	before, err1 := decodeObject(state.Value.ValueString())
-	after, err2 := decodeObject(plan.Value.ValueString())
-	p, err3 := r.client.GetPolicy(ctx, plan.ID.ValueString())
-	if err1 != nil || err2 != nil || err3 != nil || p.Setting == nil {
-		return // settle has already warned
-	}
-	remote, err := decodeObject(string(p.Setting.Value))
-	if err != nil {
-		return
-	}
-	if kept := leftovers(before, after, remote, ""); len(kept) > 0 {
-		resp.Diagnostics.AddAttributeWarning(path.Root("value"), "Removed fields are still set",
-			fmt.Sprintf("These fields are no longer in the configuration of %s, but Google still holds them: %s. "+
-				"Set them to an explicit value to change them.", plan.ID.ValueString(), strings.Join(kept, ", ")))
-	}
 }
 
 func (r *policyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -244,7 +244,7 @@ func (r *policyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if resp.Diagnostics.HasError() || deletionProtected(m.DeletionProtection, "The policy "+m.ID.ValueString(), &resp.Diagnostics) {
 		return
 	}
-	if err := r.client.DeletePolicy(ctx, m.ID.ValueString()); err != nil {
+	if err := r.client.DeletePolicy(ctx, m.ID.ValueString(), m.SettingType.ValueString()); err != nil {
 		resp.Diagnostics.AddError("Cannot delete the policy", err.Error())
 	}
 }
