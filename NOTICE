@@ -1,0 +1,15 @@
+Terraform / OpenTofu Provider for Google Workspace
+Source: https://github.com/solcreek/terraform-provider-googleworkspace
+Original source is licensed under Mozilla Public License 2.0.
+
+This is an independent community project. It is not affiliated with, endorsed
+by, or supported by Google LLC or HashiCorp. "Google Workspace" and "Cloud
+Identity" are trademarks of Google LLC and are used here only to describe what
+the provider works with.
+
+The provider uses the Terraform Plugin Framework (MPL-2.0) and Google's
+official API client library for Go, google.golang.org/api (BSD-3-Clause).
+Dependencies retain their own licenses and copyright notices. Release archives
+include dependency licenses, notices, and source where required under
+third_party/. Dependency versions are recorded in go.mod and go.sum at the
+corresponding release tag.
