@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Only `googleworkspace_policies` has run against a live Google Workspace account,
-with keyless impersonation and `read_only`, on 2026-12-10. No write has.
+## [0.1.0] - 2026-12-11
+
+First release. Organizational units, groups, group settings, group members and
+`googleworkspace_policy` (with a directory setting) passed acceptance tests
+against a live Business Standard account on 2026-12-10, and
+`googleworkspace_policies` read one.
+
+Not verified live: `googleworkspace_role_assignment`, the `roles`, `user` and
+`group` data sources, changing the role of a user in a group, and data
+protection rules and detectors, which need another edition.
 
 ### Added
 

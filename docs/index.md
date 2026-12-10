@@ -12,8 +12,9 @@ policies of the Cloud Identity Policy API. It supports both OpenTofu and Terrafo
 
 Use the full `registry.opentofu.org/solcreek/googleworkspace` source address with either CLI.
 
-~> Only the `googleworkspace_policies` data source has run against a live Google Workspace account (2026-12-10).
-No write has. Start with `read_only = true` or a test account.
+~> Early release. Not verified against a live account yet: `googleworkspace_role_assignment`, the `roles`, `user` and
+`group` data sources, changing the role of a user in a group, and data protection rules and detectors. Try those on a
+test account first.
 
 ## Example Usage
 
@@ -78,7 +79,10 @@ scopes, not just as `subject`. Guard it like a super administrator.
 - `googleworkspace_group_settings` manages only the settings the configuration sets. Destroying it changes
   nothing in Google Workspace.
 - `googleworkspace_group_member` manages one member. Members that are not in the configuration stay.
-- `googleworkspace_policy` compares only the fields given in `value`, so those Google adds are not drift.
+- `googleworkspace_policy` compares only the fields given in `value`, so those Google adds are not drift. A
+  change replaces the whole value: fields that were set elsewhere and are not in `value` are lost with it.
+- Google silently overwrites a policy that already exists for the same setting and target, so the provider looks
+  first and refuses. Rules and detectors are exempt: a target can have several.
 - After a write, the provider waits until Google's eventually consistent APIs return the change.
 - The Policy API allows one request per second for the whole account. The provider paces itself.
 

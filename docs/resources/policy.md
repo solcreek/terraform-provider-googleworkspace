@@ -4,7 +4,7 @@ page_title: "googleworkspace_policy Resource - googleworkspace"
 subcategory: ""
 description: |-
   A policy of the Cloud Identity Policy API https://docs.cloud.google.com/identity/docs/concepts/overview-policies: one setting applied to an organizational unit or a group.
-  ~> Google documents writes only for data protection rules and detectors (settings/rule.* and settings/detector.*), although its list of settings marks others as writable. The provider warns about other types and leaves the answer to Google.
+  ~> Google documents writes only for data protection rules and detectors (settings/rule.* and settings/detector.*), although its list of settings marks others as writable, and some of those do work. The provider warns about other types and leaves the answer to Google. Rules and detectors need an edition with data loss prevention; without it Google answers Permission denied.
   The API allows one request per second for the whole account, so a plan takes about a second per policy.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 A policy of the [Cloud Identity Policy API](https://docs.cloud.google.com/identity/docs/concepts/overview-policies): one setting applied to an organizational unit or a group.
 
-~> Google documents writes only for data protection rules and detectors (`settings/rule.*` and `settings/detector.*`), although its list of settings marks others as writable. The provider warns about other types and leaves the answer to Google.
+~> Google documents writes only for data protection rules and detectors (`settings/rule.*` and `settings/detector.*`), although its list of settings marks others as writable, and some of those do work. The provider warns about other types and leaves the answer to Google. Rules and detectors need an edition with data loss prevention; without it Google answers `Permission denied`.
 
 The API allows one request per second for the whole account, so a plan takes about a second per policy.
 
@@ -42,7 +42,7 @@ resource "googleworkspace_policy" "code_names" {
 
 - `org_unit_id` (String) ID of the organizational unit the policy applies to, such as `id:03ph8a2z1234`. Changing it replaces the policy.
 - `setting_type` (String) Type of the setting, such as `settings/rule.dlp` or `settings/detector.word_list`. Changing it replaces the policy.
-- `value` (String) Value of the setting as a JSON object; use `jsonencode`. The fields depend on the type: see [the supported settings](https://docs.cloud.google.com/identity/docs/concepts/supported-policy-api-settings). Only the fields given here are compared with Google's answer, so the ones it adds are not reported as drift.
+- `value` (String) Value of the setting as a JSON object; use `jsonencode`. The fields depend on the type: see [the supported settings](https://docs.cloud.google.com/identity/docs/concepts/supported-policy-api-settings). Only the fields given here are compared with Google's answer, so the ones it adds are not reported as drift. A change replaces the whole value: give every field you care about, above all after an import.
 
 ### Optional
 

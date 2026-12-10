@@ -35,7 +35,7 @@ resource "googleworkspace_group_member" "engineering" {
 
 ### Optional
 
-- `role` (String) `MEMBER` (the default), `MANAGER` or `OWNER`.
+- `role` (String) `MEMBER` (the default), `MANAGER` or `OWNER`. A group can only be a `MEMBER` of another.
 
 ### Read-Only
 

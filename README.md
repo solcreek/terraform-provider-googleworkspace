@@ -22,10 +22,11 @@ HashiCorp's provider of the same name was archived on 2025-06-30.
 > affiliated with, endorsed by, or supported by Google or HashiCorp.
 
 > [!WARNING]
-> **Unreleased.** Only `googleworkspace_policies` has run against a live account,
-> read-only, on 2026-12-10. Everything else, every write included, is tested only
-> against an in-memory version of the APIs, written from Google's documentation.
-> Start with `read_only = true` or a test account.
+> **Early release.** Organizational units, groups, their settings and members, and
+> a policy passed acceptance tests against a live Business Standard account on
+> 2026-12-10. **Not verified live:** `googleworkspace_role_assignment`, the
+> `roles`, `user` and `group` data sources, changing the role of a user in a
+> group, and data protection rules and detectors. Try those on a test account first.
 
 ## Usage
 
@@ -60,7 +61,7 @@ Authentication, scopes and how each resource behaves: [docs/](docs/index.md).
 ### Exporting settings and detecting drift
 
 Most settings of Gmail, Drive, Calendar and other services can be read through
-the Policy API but not written. With `read_only = true` the provider asks for
+the Policy API, but few of them written. With `read_only = true` the provider asks for
 read-only scopes and refuses every change:
 
 ```hcl
@@ -89,7 +90,7 @@ in Git. Its order is stable, so a diff is a change somebody made.
 | `googleworkspace_group_settings` | Who can join, post to and read a group, moderation, archiving |
 | `googleworkspace_group_member` | One direct member of a group, and their role |
 | `googleworkspace_role_assignment` | An administrator role given to a user, group or service account |
-| `googleworkspace_policy` | A policy of the Cloud Identity Policy API: data protection rules and detectors |
+| `googleworkspace_policy` | A policy of the Cloud Identity Policy API: data protection rules and detectors, and the other settings Google lets it write |
 
 | Data source | Reads |
 |-------------|-------|
@@ -115,7 +116,8 @@ make lint         # golangci-lint
 Acceptance tests (`make testacc`) change a real Google Workspace account. They
 need `GOOGLEWORKSPACE_ACC_DOMAIN`, a domain of an account made for tests, and
 credentials in the `GOOGLEWORKSPACE_*` variables. They create and delete objects
-named `tf-acc-*`.
+named `tf-acc-*`, and add no person to anything. `GOOGLEWORKSPACE_ACC_DLP=1` adds
+the test of a detector, which needs an edition with data loss prevention.
 
 ## License
 
